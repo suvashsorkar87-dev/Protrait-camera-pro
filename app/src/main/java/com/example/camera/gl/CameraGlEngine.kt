@@ -126,7 +126,22 @@ class CameraGlEngine(
         onCameraSurfaceReady: (Surface) -> Unit,
     ) {
         if (running) {
-            updatePreviewSize(width, height)
+            handler?.post {
+                val egl = eglCore ?: return@post
+                previewWidth = width.coerceAtLeast(2)
+                previewHeight = height.coerceAtLeast(2)
+                runCatching {
+                    if (previewSurface != EGL14.EGL_NO_SURFACE) {
+                        egl.makeNothingCurrent()
+                        egl.releaseSurface(previewSurface)
+                        previewSurface = EGL14.EGL_NO_SURFACE
+                    }
+                    previewSurface = egl.createWindowSurface(outputSurface)
+                    egl.makeCurrent(previewSurface)
+                    needsTemporalReset = true
+                    cameraInputSurface?.let { onCameraSurfaceReady(it) }
+                }.onFailure { Log.e(TAG, "Failed to reattach preview EGLSurface", it) }
+            }
             return
         }
         running = true
@@ -159,6 +174,21 @@ class CameraGlEngine(
                 Log.e(TAG, "Failed to initialize CameraGlEngine", e)
             }
         }
+    }
+
+    fun detachPreviewSurface() {
+        val h = handler ?: return
+        val latch = CountDownLatch(1)
+        h.post {
+            val egl = eglCore
+            if (egl != null && previewSurface != EGL14.EGL_NO_SURFACE) {
+                egl.makeNothingCurrent()
+                egl.releaseSurface(previewSurface)
+                previewSurface = EGL14.EGL_NO_SURFACE
+            }
+            latch.countDown()
+        }
+        latch.await(500, TimeUnit.MILLISECONDS)
     }
 
     fun updateCameraBufferSize(width: Int, height: Int) {
@@ -377,7 +407,7 @@ class CameraGlEngine(
         if (!running || previewSurface == EGL14.EGL_NO_SURFACE) return
 
         try {
-            egl.makeCurrent(previewSurface)
+            if (!egl.makeCurrent(previewSurface)) return
             st.updateTexImage()
             st.getTransformMatrix(texMatrix)
 
@@ -583,12 +613,14 @@ class CameraGlEngine(
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sourceTexId)
         GLES20.glUniform1i(prog.uniform("uSharpTex"), 0)
 
+        val blurTex = blurFboA?.textureId ?: return
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, blurFboA!!.textureId)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, blurTex)
         GLES20.glUniform1i(prog.uniform("uBlurTex"), 1)
 
+        val maskTex = (if (maskPing) maskFboA?.textureId else maskFboB?.textureId) ?: return
         GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, activeMaskTexId())
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, maskTex)
         GLES20.glUniform1i(prog.uniform("uMaskTex"), 2)
 
         GLES20.glUniform2f(prog.uniform("uTexelSize"), 1f / procWidth, 1f / procHeight)

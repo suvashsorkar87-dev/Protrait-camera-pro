@@ -295,7 +295,10 @@ private fun CameraWorkspace(
                                     viewModel.onPreviewSizeChanged(width, height)
                                 }
 
-                                override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = true
+                                override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                                    viewModel.onPreviewSurfaceDestroyed()
+                                    return true
+                                }
 
                                 override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
                             }

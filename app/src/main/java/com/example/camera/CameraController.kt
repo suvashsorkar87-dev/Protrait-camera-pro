@@ -118,6 +118,10 @@ class CameraController(
         glEngine.updatePreviewSize(width, height)
     }
 
+    fun detachPreviewSurface() {
+        glEngine.detachPreviewSurface()
+    }
+
     fun bindCamera(owner: LifecycleOwner, isFront: Boolean, mode: CameraMode) {
         lifecycleOwner = owner
         currentIsFront = isFront

@@ -123,6 +123,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         cameraController.updatePreviewSize(width, height)
     }
 
+    fun onPreviewSurfaceDestroyed() {
+        cameraController.detachPreviewSurface()
+    }
+
     fun onResumeSensor() {
         if (_uiState.value.settings.showLevel) horizonSensor.start()
     }
